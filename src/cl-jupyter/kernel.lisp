@@ -567,7 +567,22 @@
               (unless unset-breakpoints
                 (return-from update-breakpoints))))))))
 
-
+(defun make-eval-lambda (expr)
+  (let ((lambda (if (typep expr '(cons (eql function) (cons t null)))
+                    (cadr expr)
+                    expr)))
+    (if (typep lambda '(cons (member lambda #+sbcl sb-int::named-lambda)))
+        (values lambda nil)
+        (values `(lambda ()
+				    ;; why PROGN? So that attempts to eval free declarations
+    	            ;; signal errors rather than return NIL. -- CSR, 2007-05-01
+        	        ;; But only force in a PROGN if it's actually needed to flag
+            	    ;; that situation as an error. Macros can't expand into DECLARE,
+                	;; so anything other than DECLARE can be left alone.
+                   	,(if (and (consp expr) (eq (car expr) 'declare))
+                         `(progn ,expr)
+                    	  expr))
+                t))))
 
 (defun eval-and-print (form aux-form breakpoints)
   (setf common-lisp-user::- form)
@@ -583,7 +598,7 @@
                    #+sbcl
                    (handler-bind ((sb-c::compiler-note #'muffle-warning))
                      (let* ((sb-c::*source-paths* (make-hash-table :test 'eq))
-                            (lambda (sb-impl::make-eval-lambda form))
+                            (lambda (make-eval-lambda form))
                             (sb-c::*source-form-context-alist*
                               (acons lambda form
                                      sb-c::*source-form-context-alist*)))
